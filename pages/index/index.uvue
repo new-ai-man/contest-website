@@ -1,0 +1,303 @@
+<template>
+  <view class="home-page" :class="[themeClass, windowClass]">
+    <web-header section="home" />
+    <scroll-view class="home-scroll" direction="vertical">
+      <view class="home-content">
+        <text class="home-kicker">{{ t('home.hero.eyebrow') }}</text>
+        <text class="home-title">{{ t('home.hero.title') }}</text>
+        <text class="home-lede">{{ t('home.hero.lede') }}</text>
+
+        <view v-if="demoEnabled" class="home-grid">
+          <view
+            v-for="entry in entries"
+            :key="entry.id"
+            class="home-card"
+            hover-class="home-card-hover"
+            @click="openEntry(entry)"
+          >
+            <text class="home-card-index">{{ entry.index }}</text>
+            <view class="home-card-body">
+              <text class="home-card-title">{{ t(entry.titleKey) }}</text>
+              <text class="home-card-desc">{{ t(entry.descKey) }}</text>
+            </view>
+            <text class="home-card-arrow">›</text>
+          </view>
+        </view>
+
+        <view v-else class="home-actions">
+          <button
+            class="home-button home-button-primary"
+            hover-class="home-button-hover"
+            @click="openLogin"
+          >
+            {{ t('nav.login') }}
+          </button>
+        </view>
+      </view>
+    </scroll-view>
+  </view>
+</template>
+
+<script setup>
+  // 页面参数由 onLoad 读取；路由 query 会作为 attrs 传入，禁止透传以避免 Web 端 Vue 告警
+  defineOptions({ inheritAttrs: false });
+
+  import { useI18n } from 'vue-i18n';
+  import { useTheme } from '@/common/theme';
+  import { usePageWindowSize, useWindowSize } from '@/common/layout';
+  import { DEMO_ENABLED } from '@/config/demo.js';
+  import { openStaticDoc } from '@/common/seo/url.js';
+
+  const { themeClass } = useTheme();
+  const { windowClass } = useWindowSize();
+  const { t, locale } = useI18n();
+  usePageWindowSize();
+
+  const demoEnabled = DEMO_ENABLED;
+
+  const entries = [
+    {
+      id: 'components',
+      index: '01',
+      titleKey: 'demo.type.component',
+      descKey: 'home.card.components.desc',
+      url: '/pages-template/components/index',
+    },
+    {
+      id: 'blocks',
+      index: '02',
+      titleKey: 'demo.type.block',
+      descKey: 'home.card.blocks.desc',
+      url: '/pages-template/blocks/index',
+    },
+    {
+      id: 'templates',
+      index: '03',
+      titleKey: 'demo.type.template',
+      descKey: 'home.card.templates.desc',
+      url: '/pages-template/templates/index',
+    },
+    {
+      id: 'docs',
+      index: '04',
+      titleKey: 'nav.docs',
+      descKey: 'home.card.docs.desc',
+      url: '/pages-template/docs/detail',
+    },
+  ];
+
+  function openEntry(entry) {
+    if (entry.id === 'docs' && openStaticDoc('', locale.value)) return;
+    uni.navigateTo({ url: entry.url });
+  }
+
+  function openLogin() {
+    uni.navigateTo({ url: '/pages-template/templates/auth/index/index' });
+  }
+</script>
+
+<style>
+  .home-page {
+    flex: 1;
+    height: 100%;
+    background-color: var(--color-surface);
+  }
+
+  .home-scroll {
+    flex: 1;
+  }
+
+  .home-content {
+    width: 100%;
+    max-width: var(--layout-demo);
+    margin: 0 auto;
+    padding: 48px 20px 0;
+    box-sizing: border-box;
+  }
+
+  .home-kicker {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 2px;
+    color: var(--color-muted);
+    margin-bottom: 18px;
+  }
+
+  .home-title {
+    font-size: 40px;
+    line-height: 50px;
+    font-weight: bold;
+    color: var(--color-ink);
+    margin-bottom: 12px;
+  }
+
+  .home-lede {
+    max-width: 640px;
+    font-size: 16px;
+    line-height: 27px;
+    color: var(--color-muted);
+  }
+
+  .home-actions {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-top: 28px;
+    padding-bottom: 72px;
+  }
+
+  .home-grid {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    margin-top: 28px;
+    padding-bottom: 40px;
+  }
+
+  .home-card {
+    position: relative;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    width: 100%;
+    padding: 14px 16px;
+    margin-bottom: 12px;
+    border-width: 1px;
+    border-style: solid;
+    border-color: var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-surface);
+    box-sizing: border-box;
+    cursor: pointer;
+  }
+
+  .home-card-hover {
+    border-color: var(--color-muted);
+    background-color: var(--color-soft);
+  }
+
+  .home-card-index {
+    flex-shrink: 0;
+    width: 26px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 1px;
+    color: var(--color-muted);
+  }
+
+  .home-card-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .home-card-title {
+    font-size: 17px;
+    line-height: 24px;
+    font-weight: bold;
+    color: var(--color-ink);
+  }
+
+  .home-card-desc {
+    margin-top: 3px;
+    font-size: 13px;
+    line-height: 19px;
+    color: var(--color-muted);
+  }
+
+  .home-card-arrow {
+    flex-shrink: 0;
+    margin-left: 8px;
+    font-size: 18px;
+    color: var(--color-muted);
+  }
+
+  .home-button {
+    height: 46px;
+    margin: 0 10px 10px 0;
+    padding: 0 22px;
+    border-radius: var(--radius-sm);
+    border-width: 1px;
+    border-style: solid;
+    border-color: var(--color-border);
+    background-color: var(--color-surface);
+    color: var(--color-ink);
+    font-size: 15px;
+    line-height: 44px;
+  }
+
+  .home-button-primary {
+    border-color: var(--color-accent);
+    background-color: var(--color-accent);
+    color: var(--color-on-accent);
+  }
+
+  .home-button-hover {
+    opacity: 0.78;
+  }
+
+  .home-page.is-medium .home-content {
+    padding: 56px 24px 0;
+  }
+
+  .home-page.is-wide .home-content {
+    padding: 88px 32px 0;
+  }
+
+  .home-page.is-wide .home-title {
+    font-size: 56px;
+    line-height: 64px;
+  }
+
+  .home-page.is-wide .home-lede {
+    font-size: 18px;
+    line-height: 30px;
+  }
+
+  .home-page.is-medium .home-card,
+  .home-page.is-wide .home-card {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 20px;
+  }
+
+  .home-page.is-medium .home-card-index,
+  .home-page.is-wide .home-card-index {
+    width: auto;
+  }
+
+  .home-page.is-medium .home-card-body,
+  .home-page.is-wide .home-card-body {
+    flex: none;
+    margin-top: 30px;
+  }
+
+  .home-page.is-medium .home-card-title,
+  .home-page.is-wide .home-card-title {
+    font-size: 20px;
+    line-height: 28px;
+  }
+
+  .home-page.is-medium .home-card-arrow,
+  .home-page.is-wide .home-card-arrow {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    margin-left: 0;
+  }
+
+  .home-page.is-medium .home-card {
+    width: calc(50% - 8px);
+  }
+
+  .home-page.is-wide .home-card {
+    width: calc(50% - 8px);
+  }
+
+  .home-page.is-content .home-card {
+    width: calc(25% - 9px);
+  }
+</style>

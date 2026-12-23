@@ -1,0 +1,235 @@
+<template>
+  <view v-if="!embed" class="web-header-wrap" :class="windowClass">
+    <view class="web-header" :style="{ paddingTop: statusBarHeight + 'px' }">
+      <view class="web-header-inner">
+        <view class="web-header-left">
+          <view class="web-brand" hover-class="web-brand-hover" @click="goHome">
+            <image class="web-brand-logo" src="@/static/logo.png" mode="aspectFit" />
+            <text class="web-brand-name">{{ t('brand.name') }}</text>
+          </view>
+        </view>
+
+        <view v-if="isWide" class="web-header-center">
+          <view
+            v-for="item in navItems"
+            :key="item.id"
+            class="web-center-link"
+            :class="{ 'web-center-link-active': section === item.id }"
+            hover-class="web-center-link-hover"
+            @click="goSection(item.id)"
+          >
+            <text class="web-center-text">{{ t(item.labelKey) }}</text>
+          </view>
+        </view>
+
+        <view class="web-actions">
+          <view class="web-action-slot">
+            <locale-switcher />
+          </view>
+          <view class="web-action-slot">
+            <theme-switcher variant="mode-icon" />
+          </view>
+          <view class="web-action-slot">
+            <theme-switcher variant="theme-icon" />
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+</template>
+
+<script setup>
+  import { onMounted, ref } from 'vue';
+  import { useI18n } from 'vue-i18n';
+  import { useWindowSize } from '@/common/layout';
+  import { openStaticDoc } from '@/common/seo/url.js';
+
+  const props = defineProps({
+    section: {
+      type: String,
+      default: '',
+    },
+  });
+
+  const { t, locale } = useI18n();
+  const { isWideScreen: isWide, windowClass } = useWindowSize();
+  const statusBarHeight = ref(0);
+  const embed = ref(false);
+
+  const NAV_ROUTES = {
+    home: '/pages/index/index',
+    components: '/pages-template/components/index',
+    blocks: '/pages-template/blocks/index',
+    templates: '/pages-template/templates/index',
+    docs: '/pages-template/docs/detail',
+  };
+
+  const navItems = [
+    { id: 'home', labelKey: 'nav.home' },
+    { id: 'components', labelKey: 'demo.type.component' },
+    { id: 'blocks', labelKey: 'demo.type.block' },
+    { id: 'templates', labelKey: 'demo.type.template' },
+    { id: 'docs', labelKey: 'nav.docs' },
+  ];
+
+  // #ifdef H5
+  try {
+    embed.value = window.location.href.indexOf('embed=1') > -1;
+  } catch (e) {}
+  // #endif
+
+  onMounted(() => {
+    try {
+      const info = typeof uni.getWindowInfo === 'function' ? uni.getWindowInfo() : uni.getSystemInfoSync();
+      statusBarHeight.value = Number(info.statusBarHeight || 0);
+    } catch (e) {
+      statusBarHeight.value = 0;
+    }
+  });
+
+  function goHome() {
+    if (props.section === 'home') return;
+    uni.reLaunch({ url: NAV_ROUTES.home });
+  }
+
+  function goSection(id) {
+    const route = NAV_ROUTES[id];
+    if (!route || props.section === id) return;
+    if (id === 'docs' && openStaticDoc('', locale.value)) return;
+    uni.reLaunch({ url: route });
+  }
+</script>
+
+<style>
+  .web-header-wrap {
+    flex-shrink: 0;
+    width: 100%;
+    overflow: visible;
+  }
+
+  .web-header {
+    flex-shrink: 0;
+    width: 100%;
+    overflow: visible;
+    background-color: var(--color-surface);
+    border-bottom-width: 1px;
+    border-bottom-style: solid;
+    border-bottom-color: var(--color-border);
+  }
+
+  .web-header-inner {
+    position: relative;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    width: 100%;
+    max-width: var(--layout-demo);
+    height: 60px;
+    margin: 0 auto;
+    padding: 0 24px;
+    box-sizing: border-box;
+    overflow: visible;
+  }
+
+  .web-header-left {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .web-header-center {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    transform: translateX(-50%);
+  }
+
+  .web-center-link {
+    padding: 6px 10px;
+    margin: 0 4px;
+    border-width: 1px;
+    border-style: solid;
+    border-color: transparent;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+
+  .web-center-link-hover {
+    opacity: 0.65;
+  }
+
+  .web-center-link-active {
+    border-color: var(--color-border);
+    background-color: var(--color-soft);
+  }
+
+  .web-center-text {
+    font-size: 14px;
+    color: var(--color-muted-strong);
+  }
+
+  .web-center-link-active .web-center-text {
+    color: var(--color-ink);
+    font-weight: bold;
+  }
+
+  .web-brand {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  .web-brand-hover {
+    opacity: 0.72;
+  }
+
+  .web-brand-logo {
+    width: 24px;
+    height: 24px;
+    margin-right: 10px;
+    border-radius: var(--radius-sm);
+  }
+
+  .web-brand-name {
+    font-size: 15px;
+    font-weight: bold;
+    color: var(--color-ink);
+  }
+
+  .web-actions {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    margin-left: auto;
+    overflow: visible;
+  }
+
+  .web-action-slot {
+    margin-left: 8px;
+    overflow: visible;
+  }
+
+  .is-header-compact .web-header-inner {
+    padding: 0 20px;
+  }
+
+  .is-header-compact .web-brand-name {
+    font-size: 14px;
+  }
+
+  .is-wide .web-header-inner {
+    padding: 0 32px;
+  }
+
+  /* #ifdef MP-WEIXIN */
+  .web-header .web-header-inner {
+    padding-right: 196rpx;
+  }
+  /* #endif */
+</style>

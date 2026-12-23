@@ -1,0 +1,11 @@
+# 允许出现在 package.json 的 npm 依赖；新增依赖必须先在这里登记并说明原因。
+tar
+# 文档数据编译：Markdown → uni-app x 可渲染 JSON
+markdown-it
+markdown-it-container
+opencc-js
+# 文档数据编译：代码块构建期语法高亮 token
+highlight.js
+# Electron 桌面壳（只在 electron/package.json，根目录不安装）
+electron
+electron-builder

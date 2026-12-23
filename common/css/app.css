@@ -1,0 +1,70 @@
+page {
+  /* 页面根节点撑满视口，内部 scroll-view 才能拿到明确高度 */
+  height: 100%;
+  /* 可根据应用风格设置合适的主颜色 */
+  --main-color: var(--color-ink);
+  --color-overlay: rgba(0, 0, 0, 0.5);
+  background-color: var(--color-surface);
+}
+
+/* #ifdef WEB */
+/* 自定义导航页面统一用 components/web-header；
+   uvx 示例页使用原生导航栏，保留 H5 的标题和返回按钮。 */
+.demo-embed uni-page-head {
+  display: none !important;
+}
+
+.uni-mask,
+.uni-modal,
+uni-toast,
+uni-modal,
+.uni-actionsheet {
+  z-index: 999999 !important;
+}
+/* 禁用双击缩放，直接触发点击，解决Web端点击响应延迟的问题 */
+a,
+button,
+view,
+text {
+  touch-action: manipulation;
+}
+
+/* 细滚动条：宽屏内容区和侧栏统一使用 6px 细条 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background-color: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background-color: var(--color-border);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--color-muted);
+}
+
+uni-scroll-view {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+
+/* H5 内置输入控件默认带白底，暗色主题下会出现白底浅字；统一改为透明，由页面按语义 token 控制底色与文字色。 */
+uni-app uni-input,
+uni-app uni-textarea {
+  background-color: transparent;
+  color: inherit;
+}
+/* #endif */
+
+.uni-row {
+  flex-direction: row;
+}
+
+.uni-column {
+  flex-direction: column;
+}

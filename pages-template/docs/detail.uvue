@@ -1,0 +1,1068 @@
+<template>
+  <!-- #ifdef H5 -->
+  <page-meta>
+    <head>
+      <title>{{ pageTitle }}</title>
+      <meta name="description" :content="pageDescription" />
+      <meta name="keywords" :content="pageKeywords" />
+      <link v-if="canonicalUrl" rel="canonical" :href="canonicalUrl" />
+      <meta property="og:type" content="article" />
+      <meta property="og:title" :content="pageTitle" />
+      <meta property="og:description" :content="pageDescription" />
+      <meta v-if="canonicalUrl" property="og:url" :content="canonicalUrl" />
+      <meta v-if="ogImage" property="og:image" :content="ogImage" />
+      <meta name="twitter:card" content="summary" />
+    </head>
+  </page-meta>
+  <!-- #endif -->
+
+  <view class="doc-page" :class="[themeClass, windowClass]">
+    <web-header :section="headerSection" />
+
+    <view class="doc-stage">
+      <split-layout
+        :side-default="240"
+        :side-min="200"
+        :side-max="360"
+        storage-key="doc-side-width"
+        resizer-id="doc-side-resizer"
+        :aside-width="asideWidth"
+        :show-side="useWideLayout"
+        :show-aside="showAside"
+      >
+      <template #side>
+        <doc-sidebar :groups="sidebarGroups" :active="slug" @select="openDoc" />
+      </template>
+
+      <template #main>
+        <scroll-view
+          class="doc-scroll"
+          direction="vertical"
+          :scroll-into-view="scrollTarget"
+          :scroll-with-animation="true"
+          @scroll="onDocScroll"
+        >
+          <view v-if="doc" class="doc-body">
+            <view class="doc-article">
+              <view v-if="isComponentDoc" class="doc-breadcrumb-wrap">
+                <doc-breadcrumb type="component" :current="categoryLabel" @back="goComponents" />
+              </view>
+
+              <text v-if="!isComponentDoc" class="doc-eyebrow">{{ categoryLabel }}</text>
+              <text class="doc-title">{{ doc.title }}</text>
+
+              <view v-if="fallbackNotice" class="doc-fallback">
+                <text class="doc-fallback-text">{{ t('docs.fallback') }}</text>
+              </view>
+
+              <doc-content
+                :blocks="doc.blocks"
+                :hide-demo="hideInlineDemo"
+                @demo="openDemo"
+                @link="openLink"
+                @anchor="copyAnchor"
+                @image="previewImage"
+              />
+
+              <view v-if="prevDoc || nextDoc" class="doc-pager">
+                <view v-if="prevDoc" class="doc-pager-item" hover-class="doc-pager-item-hover" @click="openDoc(prevDoc.slug)">
+                  <text class="doc-pager-label">← {{ t('common.prev') }}</text>
+                  <text class="doc-pager-title">{{ localize(prevDoc.title) }}</text>
+                </view>
+                <view v-else class="doc-pager-item doc-pager-empty"></view>
+                <view v-if="nextDoc" class="doc-pager-item doc-pager-next" hover-class="doc-pager-item-hover" @click="openDoc(nextDoc.slug)">
+                  <text class="doc-pager-label">{{ t('common.next') }} →</text>
+                  <text class="doc-pager-title">{{ localize(nextDoc.title) }}</text>
+                </view>
+                <view v-else class="doc-pager-item doc-pager-empty"></view>
+              </view>
+            </view>
+          </view>
+
+          <view v-else class="doc-empty">
+            <text class="doc-empty-text">{{ t('common.notFound') }}</text>
+          </view>
+        </scroll-view>
+      </template>
+
+      <template #aside>
+        <demo-preview v-if="previewSrc" :src="previewSrc" />
+        <scroll-view v-else-if="doc" class="doc-toc-side" direction="vertical">
+          <uvx-markdown-toc :items="doc.toc" :active="activeTocId" :title="t('docs.toc.title')" @select="jumpTo" />
+        </scroll-view>
+      </template>
+    </split-layout>
+    </view>
+
+    <view v-if="fabMenuOpen" class="doc-fab-mask" @click="closeFabMenu"></view>
+
+    <view
+      v-if="!useWideLayout && doc"
+      class="doc-fab"
+      :class="['doc-fab-' + fabSide, fabHidden ? 'doc-fab-hidden-' + fabSide : '']"
+      :style="fabStyle"
+    >
+      <view v-if="fabMenuOpen" class="doc-fab-actions" :class="'doc-fab-' + fabSide">
+        <view
+          v-if="previewSrc"
+          class="doc-fab-action"
+          hover-class="doc-fab-action-hover"
+          @click="openFabDemo"
+        >
+          <text class="doc-fab-action-text">{{ t('docs.fab.demo') }}</text>
+        </view>
+        <view class="doc-fab-action" hover-class="doc-fab-action-hover" @click="openFabToc">
+          <text class="doc-fab-action-text">{{ t('docs.mobileMenu') }}</text>
+        </view>
+      </view>
+      <view
+        class="doc-fab-ball"
+        hover-class="doc-fab-ball-hover"
+        @touchstart="onFabTouchStart"
+        @touchmove.stop.prevent="onFabTouchMove"
+        @touchend="onFabTouchEnd"
+        @touchcancel="onFabTouchEnd"
+        @click="onFabTap"
+      >
+        <view class="doc-fab-bars" :class="fabMenuOpen ? 'doc-fab-bars-open' : ''">
+          <view class="doc-fab-bar doc-fab-bar-top"></view>
+          <view class="doc-fab-bar doc-fab-bar-bottom"></view>
+        </view>
+      </view>
+    </view>
+
+    <view v-if="mobileMenuOpen" class="doc-mobile-overlay" @click="closeMobileMenu">
+      <view class="doc-mobile-panel" @click.stop>
+        <view class="doc-mobile-head">
+          <text class="doc-mobile-title">{{ t('docs.sidebar.title') }}</text>
+          <text class="doc-mobile-close" @click="closeMobileMenu">{{ t('action.close') }}</text>
+        </view>
+        <doc-sidebar :groups="sidebarGroups" :active="slug" :sticky="false" @select="openDoc" />
+      </view>
+    </view>
+  </view>
+</template>
+
+<script setup>
+  // 页面参数由 onLoad 读取；路由 query 会作为 attrs 传入，禁止透传以避免 Vue 告警
+  defineOptions({ inheritAttrs: false });
+
+  import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+  import { onLoad } from '@dcloudio/uni-app';
+  import { useI18n } from 'vue-i18n';
+  import vk from '@/uni_modules/vk-unicloud';
+  import { useTheme } from '@/common/theme';
+  import { usePageWindowSize, useWindowSize } from '@/common/layout';
+  import { SITE_DESCRIPTION, SITE_NAME, SITE_ORIGIN } from '@/config/seo.js';
+  import { appBaseUrl, appRouteUrl, docsRoutePath, openStaticDoc, useStaticDocs } from '@/common/seo/url.js';
+  import { DOC_CATALOG } from '@/common/docs/catalog.js';
+  import { DOCS as DOCS_HANS } from './data/zhHans.js';
+  import { DOCS as DOCS_HANT } from './data/zhHant.js';
+  import { DOCS as DOCS_EN } from './data/en.js';
+  import DocContent from './components/doc-content.uvue';
+  import DocBreadcrumb from './components/doc-breadcrumb.uvue';
+  import DocSidebar from './components/doc-sidebar.uvue';
+  import DemoPreview from '../showcase/components/demo-preview.uvue';
+  import SplitLayout from '../showcase/components/split-layout.uvue';
+
+  const { themeClass } = useTheme();
+  const { t, locale } = useI18n();
+  const { isWideScreen: isWide, isContentWide, windowClass, viewportSize } = useWindowSize();
+  usePageWindowSize();
+
+  const slug = ref('');
+  const mobileMenuOpen = ref(false);
+  const scrollTarget = ref('');
+  const activeTocId = ref('');
+
+  // 移动端悬浮球：单球菜单、拖拽吸边、闲置自动隐藏
+  const FAB_SIZE = 54;
+  const FAB_MARGIN = 12;
+  const FAB_HIDE_DELAY = 5000;
+
+  function readWindowSize() {
+    return {
+      width: viewportSize.value.width || 375,
+      height: viewportSize.value.height || 700,
+    };
+  }
+
+  const initialWindow = readWindowSize();
+  const fabSide = ref('right');
+  const fabHidden = ref(false);
+  const fabMenuOpen = ref(false);
+  const fabPos = ref({
+    x: initialWindow.width - FAB_SIZE - 18,
+    y: initialWindow.height - FAB_SIZE - 96,
+  });
+
+  const fabStyle = computed(() => {
+    const size = readWindowSize();
+    const top = fabPos.value.y + 'px';
+    // 右侧停靠时用 right 锚定，菜单展开后向左延伸，不会被视口裁切
+    if (fabPos.value.x + FAB_SIZE / 2 >= size.width / 2) {
+      return { right: Math.max(0, size.width - fabPos.value.x - FAB_SIZE) + 'px', top };
+    }
+    return { left: fabPos.value.x + 'px', top };
+  });
+
+  let fabTimer = null;
+  let fabDragging = false;
+  let fabMoved = false;
+  let fabWasHidden = false;
+  let fabStart = { x: 0, y: 0, left: 0, top: 0 };
+
+  function clearFabTimer() {
+    if (fabTimer) {
+      clearTimeout(fabTimer);
+      fabTimer = null;
+    }
+  }
+
+  function scheduleFabHide(delay = FAB_HIDE_DELAY) {
+    clearFabTimer();
+    fabTimer = setTimeout(() => {
+      fabTimer = null;
+      fabMenuOpen.value = false;
+      if (!mobileMenuOpen.value) fabHidden.value = true;
+    }, delay);
+  }
+
+  function clamp(value, min, max) {
+    return Math.min(max, Math.max(min, value));
+  }
+
+  function beginFabDrag(clientX, clientY) {
+    fabWasHidden = fabHidden.value;
+    if (fabHidden.value) fabHidden.value = false;
+    clearFabTimer();
+    fabDragging = true;
+    fabMoved = false;
+    fabStart = { x: clientX, y: clientY, left: fabPos.value.x, top: fabPos.value.y };
+  }
+
+  function moveFab(clientX, clientY) {
+    if (!fabDragging) return;
+    const dx = clientX - fabStart.x;
+    const dy = clientY - fabStart.y;
+    if (!fabMoved && Math.abs(dx) + Math.abs(dy) > 6) {
+      fabMoved = true;
+      fabMenuOpen.value = false;
+    }
+    if (!fabMoved) return;
+    const size = readWindowSize();
+    fabPos.value = {
+      x: clamp(fabStart.left + dx, FAB_MARGIN, size.width - FAB_SIZE - FAB_MARGIN),
+      y: clamp(fabStart.top + dy, FAB_MARGIN, size.height - FAB_SIZE - FAB_MARGIN),
+    };
+  }
+
+  function endFabDrag() {
+    if (!fabDragging) return;
+    fabDragging = false;
+    if (!fabMoved) return;
+    const size = readWindowSize();
+    const snapRight = fabPos.value.x + FAB_SIZE / 2 >= size.width / 2;
+    fabSide.value = snapRight ? 'right' : 'left';
+    fabPos.value = {
+      x: snapRight ? size.width - FAB_SIZE - FAB_MARGIN : FAB_MARGIN,
+      y: fabPos.value.y,
+    };
+    fabHidden.value = false;
+    scheduleFabHide();
+  }
+
+  function onFabTouchStart(event) {
+    // #ifdef H5
+    return; // H5 统一走 pointer 事件，鼠标和触摸都能拖
+    // #endif
+    const touch = event.touches && event.touches[0];
+    if (!touch) return;
+    beginFabDrag(touch.clientX, touch.clientY);
+  }
+
+  function onFabTouchMove(event) {
+    // #ifdef H5
+    return;
+    // #endif
+    const touch = event.touches && event.touches[0];
+    if (!touch) return;
+    moveFab(touch.clientX, touch.clientY);
+  }
+
+  function onFabTouchEnd() {
+    // #ifdef H5
+    return;
+    // #endif
+    endFabDrag();
+  }
+
+  // #ifdef H5
+  function onFabPointerDown(event) {
+    const target = event.target;
+    if (!target || typeof target.closest !== 'function' || !target.closest('.doc-fab-ball')) return;
+    beginFabDrag(event.clientX, event.clientY);
+    document.addEventListener('pointermove', onFabPointerMove);
+    document.addEventListener('pointerup', onFabPointerUp);
+    document.addEventListener('pointercancel', onFabPointerUp);
+  }
+
+  function onFabPointerMove(event) {
+    moveFab(event.clientX, event.clientY);
+  }
+
+  function onFabPointerUp() {
+    endFabDrag();
+    removeFabPointerListeners();
+  }
+
+  function removeFabPointerListeners() {
+    try {
+      document.removeEventListener('pointermove', onFabPointerMove);
+      document.removeEventListener('pointerup', onFabPointerUp);
+      document.removeEventListener('pointercancel', onFabPointerUp);
+    } catch (e) {}
+  }
+  // #endif
+
+  function onFabTap() {
+    if (fabMoved) {
+      fabMoved = false;
+      return;
+    }
+    if (fabWasHidden || fabHidden.value) {
+      fabWasHidden = false;
+      fabHidden.value = false;
+      fabMenuOpen.value = false;
+      scheduleFabHide();
+      return;
+    }
+    // 只有目录一个功能时不再多展开一层菜单，直接打开目录
+    if (!previewSrc.value) {
+      openFabToc();
+      return;
+    }
+    fabMenuOpen.value = !fabMenuOpen.value;
+    scheduleFabHide(fabMenuOpen.value ? 6000 : FAB_HIDE_DELAY);
+  }
+
+  function closeFabMenu() {
+    fabMenuOpen.value = false;
+    scheduleFabHide();
+  }
+
+  function openFabToc() {
+    fabMenuOpen.value = false;
+    clearFabTimer();
+    mobileMenuOpen.value = true;
+  }
+
+  function openFabDemo() {
+    fabMenuOpen.value = false;
+    scheduleFabHide();
+    openDemo(previewSrc.value);
+  }
+
+  function closeMobileMenu() {
+    mobileMenuOpen.value = false;
+    scheduleFabHide();
+  }
+
+  onMounted(() => {
+    scheduleFabHide();
+    // #ifdef H5
+    try {
+      document.addEventListener('pointerdown', onFabPointerDown);
+    } catch (e) {}
+    // #endif
+  });
+
+  onUnmounted(() => {
+    clearFabTimer();
+    // #ifdef H5
+    try {
+      document.removeEventListener('pointerdown', onFabPointerDown);
+      removeFabPointerListeners();
+    } catch (e) {}
+    // #endif
+  });
+
+  watch(viewportSize, () => {
+    const size = readWindowSize();
+    fabPos.value = {
+      x: fabSide.value === 'left' ? FAB_MARGIN : size.width - FAB_SIZE - FAB_MARGIN,
+      y: clamp(fabPos.value.y, FAB_MARGIN, size.height - FAB_SIZE - FAB_MARGIN),
+    };
+  });
+
+  const DATA_MAP = {
+    'zh-Hans': DOCS_HANS,
+    'zh-Hant': DOCS_HANT,
+    en: DOCS_EN,
+  };
+
+  const showToc = computed(() => isContentWide.value);
+  const headerSection = 'docs';
+
+  // 仅 Web 宽屏使用三栏；小程序、App、手机 H5 直接展示正文。
+  let isWeb = false;
+  // #ifdef H5
+  isWeb = true;
+  // #endif
+  const useWideLayout = computed(() => isWeb && isWide.value);
+
+  const doc = computed(() => {
+    const map = DATA_MAP[locale.value] || DOCS_HANS;
+    const current = map[slug.value];
+    if (!current) return null;
+    if (current.fallback) {
+      const fallback = DOCS_HANS[slug.value];
+      if (!fallback) return current;
+      return { ...current, blocks: fallback.blocks, toc: fallback.toc };
+    }
+    return current;
+  });
+
+  const currentItem = computed(() => {
+    return (
+      DOC_CATALOG.guides.find((item) => item.slug === slug.value) ||
+      DOC_CATALOG.components.find((item) => item.slug === slug.value) ||
+      null
+    );
+  });
+
+  const isComponentDoc = computed(() => {
+    const item = currentItem.value;
+    if (!item) return false;
+    return DOC_CATALOG.components.some((entry) => entry.slug === item.slug);
+  });
+
+  const previewSrc = computed(() => {
+    const item = currentItem.value;
+    if (!item || item.sourceSlug || !item.demo) return '';
+    return item.demo;
+  });
+
+  const showAside = computed(() => useWideLayout.value && (!!previewSrc.value || showToc.value) && !!doc.value);
+  const asideWidth = computed(() => (previewSrc.value ? 390 : 220));
+  // Web 宽屏右侧已有实时预览时，正文不再重复“打开示例”卡片。
+  const hideInlineDemo = computed(() => useWideLayout.value && !!previewSrc.value);
+
+  const categoryLabel = computed(() => {
+    const item = currentItem.value;
+    if (!item) return t('docs.title');
+    if (item.sourceSlug) return t(`group.${item.group}`);
+    return t(`category.${item.category}`);
+  });
+
+  const pageTitle = computed(() => (doc.value ? `${doc.value.title} - ${SITE_NAME}` : `${SITE_NAME} 文档`));
+  const pageDescription = computed(() => {
+    if (doc.value && doc.value.description) return doc.value.description;
+    return SITE_DESCRIPTION;
+  });
+  const pageKeywords = computed(() => {
+    const title = doc.value ? doc.value.title : SITE_NAME;
+    return `${title}, ${categoryLabel.value}, uni-app x, vk-unicloud, uvx-ui`;
+  });
+  const canonicalUrl = computed(() => {
+    if (!SITE_ORIGIN || !slug.value) return '';
+    return `${SITE_ORIGIN}/${docsRoutePath(slug.value, locale.value)}`;
+  });
+  const ogImage = computed(() => (SITE_ORIGIN ? `${SITE_ORIGIN}/static/logo.png` : ''));
+
+  const sidebarGroups = computed(() => {
+    const groups = [];
+    for (const group of DOC_CATALOG.guideGroups || []) {
+      const items = (group.slugs || [])
+        .map((sourceSlug) => DOC_CATALOG.guides.find((item) => item.sourceSlug === sourceSlug))
+        .filter(Boolean)
+        .map((item) => ({ slug: item.slug, title: localize(item.title) }));
+      if (items.length) groups.push({ id: group.id, title: t(`group.${group.id}`), items });
+    }
+    for (const category of DOC_CATALOG.categories || []) {
+      if (!category.count) continue;
+      const items = DOC_CATALOG.components
+        .filter((item) => item.category === category.id)
+        .map((item) => ({ slug: item.slug, title: localize(item.title) }));
+      if (items.length) groups.push({ id: category.id, title: t(`category.${category.id}`), items });
+    }
+    return groups;
+  });
+
+  const pagerList = computed(() => {
+    return slug.value.startsWith('guide-') ? DOC_CATALOG.guides : DOC_CATALOG.components;
+  });
+
+  const pagerIndex = computed(() => pagerList.value.findIndex((item) => item.slug === slug.value));
+
+  const prevDoc = computed(() => {
+    return pagerIndex.value > 0 ? pagerList.value[pagerIndex.value - 1] : null;
+  });
+
+  const nextDoc = computed(() => {
+    const index = pagerIndex.value;
+    return index > -1 && index < pagerList.value.length - 1 ? pagerList.value[index + 1] : null;
+  });
+
+  const fallbackNotice = computed(() => locale.value === 'en' && doc.value && doc.value.fallback);
+
+  onLoad((options) => {
+    slug.value = options && options.slug ? options.slug : defaultSlug();
+    if (options && options.anchor) {
+      const anchor = options.anchor;
+      setTimeout(() => jumpTo(anchor), 400);
+    }
+  });
+
+  function defaultSlug() {
+    const first = (DOC_CATALOG.guides || []).find((item) => item && item.slug);
+    return first ? first.slug : '';
+  }
+
+  // #ifdef H5
+  function setMeta(name, content) {
+    try {
+      if (typeof document === 'undefined' || !content) return;
+      let el = document.querySelector(`meta[name="${name}"]`);
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute('name', name);
+        document.head.appendChild(el);
+      }
+      el.setAttribute('content', content);
+    } catch (e) {}
+  }
+
+  function setMetaProperty(property, content) {
+    try {
+      if (typeof document === 'undefined' || !content) return;
+      let el = document.querySelector(`meta[property="${property}"]`);
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute('property', property);
+        document.head.appendChild(el);
+      }
+      el.setAttribute('content', content);
+    } catch (e) {}
+  }
+
+  function setCanonical(href) {
+    try {
+      if (typeof document === 'undefined' || !href) return;
+      let el = document.querySelector('link[rel="canonical"]');
+      if (!el) {
+        el = document.createElement('link');
+        el.setAttribute('rel', 'canonical');
+        document.head.appendChild(el);
+      }
+      el.setAttribute('href', href);
+    } catch (e) {}
+  }
+
+  function applyClientSeo() {
+    try {
+      if (typeof document === 'undefined') return;
+      document.title = pageTitle.value;
+      setMeta('description', pageDescription.value);
+      setMeta('keywords', pageKeywords.value);
+      setMetaProperty('og:title', pageTitle.value);
+      setMetaProperty('og:description', pageDescription.value);
+      if (canonicalUrl.value) {
+        setCanonical(canonicalUrl.value);
+        setMetaProperty('og:url', canonicalUrl.value);
+      }
+      if (ogImage.value) setMetaProperty('og:image', ogImage.value);
+    } catch (e) {}
+  }
+
+  onMounted(applyClientSeo);
+  watch([doc, locale], applyClientSeo);
+  // #endif
+
+  function localize(record) {
+    if (!record) return '';
+    return record[locale.value] || record['zh-Hans'] || '';
+  }
+
+  function goComponents() {
+    uni.redirectTo({ url: '/pages-template/components/index' });
+  }
+
+  function openDoc(nextSlug) {
+    if (!nextSlug) return;
+    mobileMenuOpen.value = false;
+    if (nextSlug === slug.value) return;
+    if (openStaticDoc(nextSlug, locale.value)) return;
+    uni.redirectTo({ url: `/pages-template/docs/detail?slug=${nextSlug}` });
+  }
+
+  function jumpTo(id) {
+    if (!id) return;
+    activeTocId.value = id;
+    scrollTarget.value = '';
+    setTimeout(() => {
+      scrollTarget.value = id;
+    }, 60);
+  }
+
+  let tocTick = 0;
+  function onDocScroll() {
+    // #ifdef H5
+    const now = Date.now();
+    if (now - tocTick < 100) return;
+    tocTick = now;
+    try {
+      const nodes = document.querySelectorAll('.doc-scroll .doc-heading-wrap');
+      let current = '';
+      for (const node of nodes) {
+        if (node.getBoundingClientRect().top <= 140) current = node.id;
+        else break;
+      }
+      if (current && current !== activeTocId.value) activeTocId.value = current;
+    } catch (e) {}
+    // #endif
+  }
+
+  watch(doc, () => {
+    activeTocId.value = '';
+    // #ifdef H5
+    setTimeout(onDocScroll, 300);
+    // #endif
+  });
+
+  function copyAnchor(id) {
+    if (!id) return;
+    jumpTo(id);
+    let link = `/pages-template/docs/detail?slug=${slug.value}&anchor=${id}`;
+    // #ifdef H5
+    link = useStaticDocs()
+      ? `${appBaseUrl()}/${docsRoutePath(slug.value, locale.value)}#${id}`
+      : `${appBaseUrl()}${appRouteUrl(link)}`;
+    // #endif
+    uni.setClipboardData({
+      data: link,
+      success: () => {
+        uni.showToast({ title: t('action.copied'), icon: 'none' });
+      },
+    });
+  }
+
+  function previewImage(src) {
+    if (!src) return;
+    const url = src.startsWith('http') ? src : src.startsWith('/') ? src : `/${src}`;
+    // #ifdef H5
+    try {
+      uni.previewImage({ urls: [url], current: url });
+      return;
+    } catch (e) {}
+    window.open(`${appBaseUrl()}${url}`, '_blank');
+    // #endif
+    // #ifndef H5
+    uni.previewImage({ urls: [url], current: url });
+    // #endif
+  }
+
+  function openDemo(src) {
+    if (!src) return;
+    const path = src.startsWith('/') ? src : `/${src}`;
+    // #ifdef H5
+    if (isWide.value) {
+      // 宽屏保留新标签页，方便对照文档与示例
+      const base = appBaseUrl();
+      window.open(`${base}${appRouteUrl(path)}`, '_blank');
+    } else {
+      // 移动端同页入栈，返回时回到当前文档详情
+      uni.navigateTo({ url: path });
+    }
+    // #endif
+    // #ifndef H5
+    vk.navigateTo(path);
+    // #endif
+  }
+
+  function openLink(href) {
+    const value = String(href || '').trim();
+    if (!value) return;
+    if (value.startsWith('#')) {
+      jumpTo(value.slice(1));
+      return;
+    }
+    if (value.startsWith('/guide/')) {
+      openDoc(`guide-${value.split('/').pop().split('#')[0]}`);
+      return;
+    }
+    if (value.startsWith('/components/')) {
+      openDoc(value.split('/').pop().split('#')[0]);
+      return;
+    }
+    if (value.startsWith('/pages/')) {
+      uni.navigateTo({ url: value });
+      return;
+    }
+    if (value.startsWith('http')) {
+      // #ifdef H5
+      window.open(value, '_blank');
+      // #endif
+      // #ifndef H5
+      uni.setClipboardData({
+        data: value,
+        success: () => {
+          uni.showToast({ title: t('action.copied'), icon: 'none' });
+        },
+      });
+      // #endif
+      return;
+    }
+    const guess = value.replace(/^\//, '').split('#')[0];
+    if (guess) openDoc(guess);
+  }
+</script>
+
+<style>
+  .doc-page {
+    flex: 1;
+    height: 100%;
+    background-color: var(--color-surface);
+  }
+
+  .doc-stage {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+  }
+
+  /* #ifdef WEB */
+  /* 窄窗口给滚动容器明确高度，避免 flex 高度链失效导致内容无法滚动 */
+  .doc-page.is-compact .doc-stage {
+    height: calc(100vh - 61px);
+    flex: none;
+  }
+  /* #endif */
+
+  .doc-scroll {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .doc-body {
+    width: 100%;
+    max-width: var(--layout-demo);
+    margin: 0 auto;
+    padding: 32px 28px 64px;
+    box-sizing: border-box;
+  }
+
+  .doc-article {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .doc-toc-side {
+    width: 100%;
+    height: 100%;
+    padding: 32px 20px 32px 14px;
+    box-sizing: border-box;
+  }
+
+  .doc-breadcrumb-wrap {
+    margin-bottom: 18px;
+  }
+
+  .doc-fab {
+    position: fixed;
+    z-index: 80;
+    width: 54px;
+    height: 54px;
+    overflow: visible;
+    transition: transform 0.24s ease;
+  }
+
+  /* 自动隐藏时只留在屏幕边缘的窄条，点击可恢复 */
+  .doc-fab-hidden-right {
+    transform: translateX(42px);
+  }
+
+  .doc-fab-hidden-left {
+    transform: translateX(-42px);
+  }
+
+  .doc-fab-ball {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 54px;
+    height: 54px;
+    border-radius: var(--radius-pill);
+    background-color: var(--color-accent);
+  }
+
+  .doc-fab-ball-hover {
+    opacity: 0.8;
+  }
+
+  /* #ifdef WEB */
+  .doc-fab-ball {
+    touch-action: none;
+    user-select: none;
+  }
+  /* #endif */
+
+  .doc-fab-bars {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .doc-fab-bar {
+    width: 18px;
+    height: 2px;
+    border-radius: var(--radius-sm);
+    background-color: var(--color-on-accent);
+    transition: transform 0.22s ease;
+  }
+
+  .doc-fab-bar-top {
+    margin-bottom: 6px;
+  }
+
+  .doc-fab-bars-open .doc-fab-bar-top {
+    transform: translateY(4px) rotate(45deg);
+  }
+
+  .doc-fab-bars-open .doc-fab-bar-bottom {
+    transform: translateY(-4px) rotate(-45deg);
+  }
+
+  /* 操作项向上浮出：右侧停靠时向右对齐，左侧停靠时向左对齐 */
+  .doc-fab-actions {
+    position: absolute;
+    right: 0;
+    bottom: 66px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    animation: doc-fab-rise 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  .doc-fab-actions.doc-fab-left {
+    right: auto;
+    left: 0;
+    align-items: flex-start;
+  }
+
+  @keyframes doc-fab-rise {
+    from {
+      opacity: 0;
+      transform: translateY(14px) scale(0.94);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  .doc-fab-action {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    min-width: 88px;
+    height: 42px;
+    margin-bottom: 10px;
+    padding: 0 18px;
+    box-sizing: border-box;
+    border-width: 1px;
+    border-style: solid;
+    border-color: var(--color-border);
+    border-radius: var(--radius-pill);
+    background-color: var(--color-surface);
+  }
+
+  .doc-fab-action-hover {
+    background-color: var(--color-soft);
+  }
+
+  .doc-fab-action-text {
+    font-size: 13px;
+    font-weight: bold;
+    color: var(--color-ink);
+  }
+
+  .doc-fab-mask {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 79;
+    background-color: var(--color-overlay);
+    opacity: 0.28;
+    animation: doc-fab-fade 0.2s ease both;
+  }
+
+  @keyframes doc-fab-fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 0.28;
+    }
+  }
+
+  .doc-eyebrow {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    color: var(--color-muted-strong);
+  }
+
+  .doc-title {
+    display: block;
+    margin-top: 8px;
+    margin-bottom: 22px;
+    font-size: 32px;
+    line-height: 42px;
+    font-weight: bold;
+    color: var(--color-ink);
+  }
+
+  .doc-fallback {
+    margin-bottom: 18px;
+    padding: 12px 14px;
+    border-left-width: 3px;
+    border-left-style: solid;
+    border-left-color: var(--color-danger);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-soft);
+  }
+
+  .doc-fallback-text {
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--color-muted-strong);
+  }
+
+  .doc-pager {
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    margin-top: 40px;
+    padding-top: 20px;
+    border-top-width: 1px;
+    border-top-style: solid;
+    border-top-color: var(--color-border);
+  }
+
+  .doc-pager-item {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    padding: 14px 16px;
+    border-width: 1px;
+    border-style: solid;
+    border-color: var(--color-border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+  }
+
+  .doc-pager-item-hover {
+    border-color: var(--color-accent);
+    background-color: var(--color-soft);
+  }
+
+  .doc-pager-empty {
+    border-width: 0;
+    background-color: transparent;
+    cursor: default;
+  }
+
+  .doc-pager-next {
+    align-items: flex-end;
+    margin-left: 12px;
+  }
+
+  .doc-pager-label {
+    display: block;
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--color-muted);
+  }
+
+  .doc-pager-title {
+    display: block;
+    margin-top: 6px;
+    font-size: 15px;
+    line-height: 22px;
+    font-weight: bold;
+    color: var(--color-ink);
+  }
+
+  .doc-pager-next .doc-pager-title {
+    text-align: right;
+  }
+
+  .doc-empty {
+    padding: 60px 24px;
+    text-align: center;
+  }
+
+  .doc-empty-text {
+    font-size: 14px;
+    color: var(--color-muted);
+  }
+
+  .doc-mobile-overlay {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 90;
+    background-color: var(--color-overlay);
+  }
+
+  .doc-mobile-panel {
+    display: flex;
+    flex-direction: column;
+    width: 84%;
+    height: 100%;
+    background-color: var(--color-surface);
+    border-right-width: 1px;
+    border-right-style: solid;
+    border-right-color: var(--color-border);
+  }
+
+  .doc-mobile-head {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 16px 8px;
+  }
+
+  .doc-mobile-title {
+    font-size: 15px;
+    font-weight: bold;
+    color: var(--color-ink);
+  }
+
+  .doc-mobile-close {
+    font-size: 13px;
+    color: var(--color-muted);
+  }
+
+  .doc-page.is-wide .doc-body {
+    padding: 40px 32px 72px;
+  }
+
+  .doc-page.is-wide .doc-title {
+    font-size: 38px;
+    line-height: 48px;
+  }
+</style>

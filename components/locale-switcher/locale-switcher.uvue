@@ -1,0 +1,57 @@
+<template>
+  <view class="locale-switcher">
+    <view class="locale-cycle" hover-class="locale-hover" @click="cycle">
+      <text class="locale-short">{{ current.short }}</text>
+    </view>
+  </view>
+</template>
+
+<script setup>
+  import { computed } from 'vue';
+  import { useLocale } from '@/i18n';
+
+  const emit = defineEmits(['change']);
+  const { locale, locales, setAppLocale } = useLocale();
+  const current = computed(() => locales.find((item) => item.id === locale.value) ?? locales[0]);
+
+  function cycle() {
+    const index = locales.findIndex((item) => item.id === locale.value);
+    const next = locales[(index + 1) % locales.length];
+    setAppLocale(next.id);
+    emit('change', next.id);
+  }
+</script>
+
+<style>
+  .locale-switcher {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .locale-cycle {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-width: 1px;
+    border-style: solid;
+    border-color: var(--color-border);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-surface);
+    box-sizing: border-box;
+    cursor: pointer;
+  }
+
+  .locale-short {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--color-ink);
+  }
+
+  .locale-hover {
+    opacity: 0.6;
+  }
+</style>

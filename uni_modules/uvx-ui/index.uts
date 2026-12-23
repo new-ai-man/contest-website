@@ -1,0 +1,28 @@
+import { initTheme } from "./core/theme";
+import { getFontSize } from "./core/size";
+import { initLocale } from './core/i18n';
+import { registerLocales } from './locales/index';
+import { Utils } from './core/utils/index.uts';
+
+
+
+// 本项目自维护修改：入口只注册内置语言包，不再读取项目根目录 /locales。
+// 需要覆盖组件文案时，在业务 main.uts 安装后调用 appendLocale。
+export const $uvx = new Utils();
+
+const install = (app : VueApp) : void => {
+	initTheme();
+	getFontSize();
+	registerLocales();
+	
+	initLocale("zh-cn");
+
+	app.config.globalProperties.$uvx = $uvx;
+};
+
+export default install;
+
+export * from "./core/theme";
+export * from "./core/size";
+export * from './core/i18n';
+export { config } from './core/config';

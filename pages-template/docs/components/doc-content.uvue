@@ -1,0 +1,392 @@
+<template>
+  <view class="doc-content">
+    <view v-for="(block, index) in blocks" :key="block.k === undefined ? index : block.k" class="doc-block">
+      <view v-if="block.type === 'heading'" :id="block.id" class="doc-heading-wrap">
+        <text class="doc-anchor" @click.stop="onAnchor(block.id)">#</text>
+        <text class="doc-heading" :class="'doc-h' + block.level">
+          <text v-for="(span, si) in block.spans" :key="si" :class="spanClass(span)" @click.stop="onSpan(span)">{{ span.text }}</text>
+        </text>
+      </view>
+
+      <text v-else-if="block.type === 'paragraph'" class="doc-p">
+        <text v-for="(span, si) in block.spans" :key="si" :class="spanClass(span)" @click.stop="onSpan(span)">{{ span.text }}</text>
+      </text>
+
+      <view v-else-if="block.type === 'list'" class="doc-list">
+        <view v-for="(item, ii) in block.items" :key="item.k === undefined ? ii : item.k" class="doc-list-item">
+          <view class="doc-list-marker-wrap">
+            <view
+              v-if="item.checked !== null && item.checked !== undefined"
+              class="doc-task-box"
+              :class="item.checked ? 'doc-task-box-checked' : ''"
+            >
+              <view v-if="item.checked" class="doc-task-check"></view>
+            </view>
+            <text v-else class="doc-list-marker">{{ listMarker(block, ii) }}</text>
+          </view>
+          <view class="doc-list-body">
+            <text v-if="item.spans.length" class="doc-p">
+              <text v-for="(span, si) in item.spans" :key="si" :class="spanClass(span)" @click.stop="onSpan(span)">{{ span.text }}</text>
+            </text>
+            <doc-content v-if="item.blocks.length" :blocks="item.blocks" :hide-demo="hideDemo" @demo="onDemo" @link="onLink" @anchor="onAnchor" @image="onImage" />
+          </view>
+        </view>
+      </view>
+
+      <doc-code-block v-else-if="block.type === 'code'" :code="block.code" :lang="block.lang" :tokens="block.tokens" />
+
+      <doc-table-block v-else-if="block.type === 'table'" :head="block.head" :rows="block.rows" :aligns="block.aligns" />
+
+      <view v-else-if="block.type === 'callout'" class="doc-callout" :class="'doc-callout-' + block.kind">
+        <text v-if="block.title" class="doc-callout-title">{{ block.title }}</text>
+        <doc-content :blocks="block.blocks" :hide-demo="hideDemo" @demo="onDemo" @link="onLink" @anchor="onAnchor" @image="onImage" />
+      </view>
+
+      <view v-else-if="block.type === 'demo' && !hideDemo" class="doc-demo">
+        <view class="doc-demo-copy">
+          <text class="doc-demo-title">{{ block.title || t('docs.demo.title') }}</text>
+          <text class="doc-demo-desc">{{ t('docs.demo.desc') }}</text>
+        </view>
+        <view class="doc-demo-action" hover-class="doc-demo-action-hover" @click="onDemo(block.src)">
+          <text class="doc-demo-action-text">{{ t('docs.demo.open') }}</text>
+        </view>
+      </view>
+
+      <view v-else-if="block.type === 'quote'" class="doc-quote">
+        <doc-content :blocks="block.blocks" :hide-demo="hideDemo" @demo="onDemo" @link="onLink" @anchor="onAnchor" @image="onImage" />
+      </view>
+
+      <image v-else-if="block.type === 'image'" class="doc-image" :src="block.src" mode="widthFix" @click="onImage(block.src)" />
+
+      <view v-else-if="block.type === 'hr'" class="doc-hr"></view>
+
+      <view v-else-if="block.type === 'note'" class="doc-note">
+        <text class="doc-note-text">{{ block.text }}</text>
+      </view>
+    </view>
+  </view>
+</template>
+
+<script setup>
+  import { useI18n } from 'vue-i18n';
+  import DocCodeBlock from './doc-code-block.uvue';
+  import DocTableBlock from './doc-table-block.uvue';
+  import { spanClass } from './doc-span.js';
+
+  defineOptions({
+    name: 'doc-content',
+  });
+
+  defineProps({
+    blocks: {
+      type: Array,
+      default() {
+        return [];
+      },
+    },
+    // Web 宽屏右侧已有实时预览时，隐藏正文里的“打开示例”卡片。
+    hideDemo: {
+      type: Boolean,
+      default: false,
+    },
+  });
+
+  const emit = defineEmits(['demo', 'link', 'anchor', 'image']);
+  const { t } = useI18n();
+
+  function listMarker(block, index) {
+    return block.ordered ? `${index + 1}.` : '•';
+  }
+
+  function onSpan(span) {
+    if (span && span.href) emit('link', span.href);
+  }
+
+  function onDemo(src) {
+    emit('demo', src);
+  }
+
+  function onLink(href) {
+    emit('link', href);
+  }
+
+  function onAnchor(id) {
+    emit('anchor', id);
+  }
+
+  function onImage(src) {
+    emit('image', src);
+  }
+</script>
+
+<style>
+  .doc-content {
+    width: 100%;
+  }
+
+  .doc-p {
+    display: block;
+    margin-bottom: 14px;
+    font-size: 16px;
+    line-height: 28px;
+    color: var(--color-muted-strong);
+  }
+
+  .doc-heading-wrap {
+    display: flex;
+    flex-direction: row;
+    align-items: baseline;
+    padding-top: 6px;
+    margin-top: 22px;
+    margin-bottom: 10px;
+    /* # 放在标题前，并用负边距让它进入左侧留白，标题文字仍与正文对齐 */
+    margin-left: -16px;
+  }
+
+  .doc-heading {
+    flex: 0 1 auto;
+    min-width: 0;
+    font-weight: bold;
+    color: var(--color-ink);
+  }
+
+  .doc-anchor {
+    flex-shrink: 0;
+    width: 10px;
+    margin-right: 6px;
+    font-family: var(--font-mono);
+    font-size: 14px;
+    line-height: 22px;
+    color: var(--color-muted);
+    opacity: 0.35;
+    cursor: pointer;
+  }
+
+  /* #ifdef WEB */
+  .doc-heading-wrap:hover .doc-anchor {
+    opacity: 1;
+    color: var(--color-accent);
+  }
+  /* #endif */
+
+  .doc-h2 {
+    font-size: 24px;
+    line-height: 32px;
+  }
+
+  .doc-h3 {
+    font-size: 19px;
+    line-height: 27px;
+  }
+
+  .doc-h4 {
+    font-size: 17px;
+    line-height: 25px;
+  }
+
+  .doc-strong {
+    font-weight: bold;
+    color: var(--color-ink);
+  }
+
+  .doc-em {
+    font-style: italic;
+  }
+
+  .doc-strike {
+    text-decoration: line-through;
+  }
+
+  .doc-inline-code {
+    padding: 1px 4px;
+    border-radius: var(--radius-sm);
+    background-color: var(--color-soft);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--color-ink);
+  }
+
+  .doc-link {
+    color: var(--color-accent);
+    text-decoration: underline;
+  }
+
+  .doc-list {
+    margin-bottom: 14px;
+  }
+
+  .doc-list-item {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    margin-bottom: 6px;
+  }
+
+  .doc-list-marker-wrap {
+    display: flex;
+    align-items: flex-start;
+    width: 22px;
+    flex-shrink: 0;
+    padding-top: 6px;
+  }
+
+  .doc-list-marker {
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--color-muted);
+  }
+
+  .doc-task-box {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    border-width: 1px;
+    border-style: solid;
+    border-color: var(--color-border);
+    border-radius: var(--radius-sm);
+    box-sizing: border-box;
+  }
+
+  .doc-task-box-checked {
+    border-color: var(--color-accent);
+    background-color: var(--color-accent);
+  }
+
+  .doc-task-check {
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-sm);
+    background-color: var(--color-on-accent);
+  }
+
+  .doc-list-body {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .doc-callout {
+    margin: 16px 0;
+    padding: 14px 16px;
+    border-left-width: 3px;
+    border-left-style: solid;
+    border-left-color: var(--color-muted);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-soft);
+  }
+
+  .doc-callout-warning {
+    border-left-color: var(--color-muted-strong);
+  }
+
+  .doc-callout-danger {
+    border-left-color: var(--color-danger);
+  }
+
+  .doc-callout-tip {
+    border-left-color: var(--color-accent);
+  }
+
+  .doc-callout-title {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 14px;
+    font-weight: bold;
+    color: var(--color-ink);
+  }
+
+  .doc-demo {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin: 16px 0;
+    padding: 16px;
+    border-width: 1px;
+    border-style: solid;
+    border-color: var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-surface);
+  }
+
+  .doc-demo-copy {
+    flex: 1;
+    min-width: 0;
+    margin-right: 14px;
+  }
+
+  .doc-demo-title {
+    display: block;
+    font-size: 16px;
+    font-weight: bold;
+    color: var(--color-ink);
+  }
+
+  .doc-demo-desc {
+    display: block;
+    margin-top: 4px;
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--color-muted);
+  }
+
+  .doc-demo-action {
+    flex-shrink: 0;
+    padding: 8px 14px;
+    border-radius: var(--radius-sm);
+    background-color: var(--color-accent);
+    cursor: pointer;
+  }
+
+  .doc-demo-action-hover {
+    opacity: 0.78;
+  }
+
+  .doc-demo-action-text {
+    font-size: 13px;
+    font-weight: bold;
+    color: var(--color-on-accent);
+  }
+
+  .doc-quote {
+    margin: 16px 0;
+    padding: 10px 14px;
+    border-left-width: 3px;
+    border-left-style: solid;
+    border-left-color: var(--color-divider);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-soft);
+  }
+
+  .doc-quote .doc-p {
+    margin-bottom: 6px;
+    color: var(--color-muted);
+  }
+
+  .doc-image {
+    width: 100%;
+    margin: 16px 0;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+  }
+
+  .doc-hr {
+    height: 1px;
+    margin: 24px 0;
+    background-color: var(--color-border);
+  }
+
+  .doc-note {
+    margin: 16px 0;
+    padding: 12px;
+    border-radius: var(--radius-sm);
+    background-color: var(--color-soft);
+  }
+
+  .doc-note-text {
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--color-muted);
+  }
+</style>
